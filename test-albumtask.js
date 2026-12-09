@@ -207,6 +207,24 @@ const T = require("./timeUtils");
   }
   fakeAxios.post = oldPost;
 
+  console.log("\n[5] 大相册跳过 zip：超过阈值直接并发逐张");
+  state.zipMode = true;          // 打包接口可用，但张数超阈值应跳过
+  state.zipDownloads = 0;
+  state.photoDownloads = 0;
+  state.photoListCalls = 0;
+  const userDir5 = path.join(tmpRoot, "u5");
+  fs.mkdirSync(userDir5, { recursive: true });
+  ipc.setDownloadDir(userDir5);
+
+  const task5 = new ipc.AlbumTask("123456", "albumE", 600, "大相册", new Date(2023, 7, 8).getTime());
+  ok("总张数超过 500 阈值", task5.total === 600, task5.total);
+  await task5.run();
+  ok("大相册未调用打包接口", state.zipDownloads === 0, `zip=${state.zipDownloads}`);
+  ok("大相册走并发逐张", state.photoDownloads >= 2, `photo=${state.photoDownloads}`);
+  const dir5 = path.join(userDir5, "2023-08-08 大相册");
+  const files5 = fs.existsSync(dir5) ? fs.readdirSync(dir5) : [];
+  ok("大相册文件正常落盘", files5.filter((f) => /\.jpe?g$/i.test(f)).length === 2, files5.join(","));
+
   console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
   fs.rmSync(tmpRoot, { recursive: true, force: true });
   process.exit(fail ? 1 : 0);

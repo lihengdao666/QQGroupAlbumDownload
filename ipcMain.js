@@ -8,6 +8,10 @@ const AdmZip = require("adm-zip");
 const { TaskStatus } = require("./consts");
 const { getCookies, getQQ, getTk } = require("./qqCore");
 const CryptoJS = require("crypto-js");
+
+// 整册打包对大相册（几万张）会让 QQ 服务器假死无响应，
+// 超过该张数阈值直接走并发逐张下载，避免长时间无响应
+const ZIP_MAX_PHOTOS = 500;
 const {
   pickUploadDate,
   buildAlbumDirName,
@@ -631,7 +635,7 @@ class AlbumTask {
     try {
       const res = await axios.get(zipUrl, {
         responseType: "arraybuffer",
-        timeout: 180000,
+        timeout: 45000,
         maxContentLength: 1024 * 1024 * 1024,
         headers: {
           Cookie: getCookies(),
@@ -737,7 +741,8 @@ class AlbumTask {
     }
 
     // 优先走整册打包（zip 里多为原图，带 EXIF，且一次拿全）
-    if (!this.zipTried) {
+    // 但大相册打包会让 QQ 服务器假死，超过阈值直接走并发逐张下载
+    if (!this.zipTried && this.total <= ZIP_MAX_PHOTOS) {
       this.zipTried = true;
       let zipOk = false;
       try {

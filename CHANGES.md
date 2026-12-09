@@ -6,7 +6,7 @@
 
 | 需求 | 实现情况 |
 | --- | --- |
-| 改成通过批量下载（整册打包 ZIP）下载照片 | 已实现。优先调 `cgi_arch_photo_v2` 拿整册 ZIP，解压后落盘 |
+| 改成通过批量下载（整册打包 ZIP）下载照片 | 已实现。小相册优先调 `cgi_arch_photo_v2` 拿整册 ZIP，解压后落盘；大相册（>500 张）跳过打包直接并发逐张 |
 | 无法完成则用老方式下载 | 已实现。打包接口失败/返回空/解压异常/无可识别文件，自动回退逐张下载 |
 | 相册标题前面增加上传时间 | 已实现。目录名 = `日期前缀 + 标题` |
 | 相册标题里有时间则保留标题的时间 | 已实现。标题自带完整日期时不再重复加前缀 |
@@ -42,7 +42,10 @@ body: uin / hostUin=-1 / albumid / hostid=群号 / albumName / appid=422 / selec
 - 该接口要 `qzonetoken`，程序会先抓群相册页面 HTML 用正则取 `g_qzonetoken`，缓存 10 分钟；
 - 网关对参数位置敏感，内置 5 种请求形态轮询（票据在 URL+参数在 body、显式 Content-Type、
   全部在 query、POST 空 body、直连 `app.photo.qq.com`），任一成功即用；
-- 失败（403/HTML/无 downloadUrl）直接视为不支持，走回退，不会卡住任务。
+- 失败（403/HTML/无 downloadUrl）直接视为不支持，走回退，不会卡住任务；
+- **大相册保护**：相册总张数 > `ZIP_MAX_PHOTOS`（500）时不走打包，直接并发逐张下载。
+  上游实测几万张的大相册触发整册打包会让 QQ 服务器假死无响应，加阈值规避；
+- **超时收紧**：打包接口请求 20s、ZIP 下载地址下载 45s（原 180s），避免长时间无响应。
 
 ### 2. ZIP 解压
 
@@ -94,7 +97,7 @@ body: uin / hostUin=-1 / albumid / hostid=群号 / albumName / appid=422 / selec
 ```bash
 npm install          # 新增了 adm-zip、piexifjs
 npm run serve        # 开发调试
-npm run pack         # 打包便携版 exe
+# 打包走仓库 CI：push tag 后 GitHub Actions 自动构建并发布 Release
 ```
 
 > 注意：如果你本机的 `~/.npmrc` 里 registry 写错了（本机就是
@@ -108,33 +111,21 @@ node test-time-exif.js    # 28 项
 node test-albumtask.js    # 19 项
 ```
 
-### 打包便携版 exe
+### 打包
 
-双击项目根目录的 `打包便携版.cmd` 即可（内含镜像配置与失败重试）。
-它做三件事：构建前端 → 确认 Electron 二进制 → 用本地 Electron 目录打包 portable。
+本仓库已配置 GitHub Actions（`build.yml`）：push tag 后 CI 自动构建 Windows/macOS 产物并发布 Release。
+不需要本地打包脚本（改造初版的 `打包便携版.cmd` 已移除）。
 
-手动等价命令：
+本地调试仍可手动构建前端：
 
 ```bash
 npx vue-cli-service build
-npx electron-builder --win portable -c.electronDist=node_modules/electron/dist
 ```
-
-产物在 `dist/` 下，形如 `QQGroupAlbumDownload 0.1.6.exe`（约 76MB）。
-首次运行会自解压到临时目录，启动比开发模式慢几秒，属正常。
-
-打包时可能遇到的两个坑：
-
-1. **下载 Electron / NSIS 工具链超时**：electron-builder 默认从 GitHub 拉取，国内常失败。
-   解决办法是设置 `ELECTRON_MIRROR` 和 `ELECTRON_BUILDER_BINARIES_MIRROR`（脚本里已设），
-   并用 `-c.electronDist=node_modules/electron/dist` 直接复用已下载的 Electron，完全跳过下载。
-2. **`EBUSY: resource busy or locked`**：刚复制出来的 exe 被 Windows 杀毒实时扫描锁住，
-   electron-builder 写图标/版本信息时失败。重试一次通常就过（脚本已内置 3 次重试）；
-   仍失败可临时关闭实时防护。
 
 ## 五、已知限制
 
-1. **打包接口有频率限制**：相册多时建议分批选，单批别太多；失败会自动回退，不会丢数据。
+1. **打包接口有频率限制**：相册多时建议分批选；超过 500 张的大相册直接走并发逐张下载，
+   不走打包接口，避免 QQ 服务器假死；失败也会自动回退，不会丢数据。
 2. **打包接口需要有效登录态**：Cookie 过期会 403，此时同样回退逐张。
 3. **ZIP 内文件名可能是 GBK**：`adm-zip` 按 UTF-8 解析，中文名可能乱码，
    已做「乱码/空名 → 序号兜底」，不影响图片内容和 EXIF 写入。
@@ -150,5 +141,6 @@ npx electron-builder --win portable -c.electronDist=node_modules/electron/dist
   ① ZIP 成功路径（不触发逐张、txt 被过滤、文件名时间与相册时间分别写对）；
   ② ZIP 失败回退（确实逐张、计数正确、EXIF 也补上）；
   ③ 状态机（等待/完成/状态文案）；
-  ④ 相册无上传时间时从照片列表推断出时间并落到对应目录。
+  ④ 相册无上传时间时从照片列表推断出时间并落到对应目录；
+  ⑤ 大相册（600 张）跳过打包接口、直接并发逐张且文件正常落盘。
 - `SelectAlbum.vue` 通过 `@vue/compiler-sfc` 模板与脚本编译校验。
