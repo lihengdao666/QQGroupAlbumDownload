@@ -22,6 +22,11 @@
   </div>
 
   <div>
+    <div style="padding: 4px 6% 8px; text-align: left">
+      <el-checkbox v-model="tryZip">
+        相册照片数 ≤ 500 时优先尝试 ZIP 打包下载（原图、带拍摄时间，更快）
+      </el-checkbox>
+    </div>
     <el-row>
       <el-col :span="12" style="padding: 0% 5%">
         <el-button @click="startDownload" style="width: 100%" type="primary"
@@ -51,6 +56,8 @@ const props = defineProps({
   },
 });
 const multipleTableRef = ref<TableInstance>();
+// 上游建议：小相册默认勾选尝试 ZIP 打包；用户可手动关闭
+const tryZip = ref(true);
 onMounted(() => {
   props.selectAlbumList.forEach((item) => {
       multipleTableRef.value?.toggleRowSelection(
@@ -79,6 +86,6 @@ const startDownload = () => {
     ElMessage.error("请选择下载相册!");
     return;
   }
-  emit("startDownload");
+  emit("startDownload", tryZip.value);
 };
 </script>

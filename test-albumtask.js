@@ -225,6 +225,24 @@ const T = require("./timeUtils");
   const files5 = fs.existsSync(dir5) ? fs.readdirSync(dir5) : [];
   ok("大相册文件正常落盘", files5.filter((f) => /\.jpe?g$/i.test(f)).length === 2, files5.join(","));
 
+  console.log("\n[6] 用户关闭 ZIP 开关：小相册也强制并发逐张");
+  state.zipMode = true;          // 打包接口可用，但用户关闭开关应跳过
+  state.zipDownloads = 0;
+  state.photoDownloads = 0;
+  state.photoListCalls = 0;
+  const userDir6 = path.join(tmpRoot, "u6");
+  fs.mkdirSync(userDir6, { recursive: true });
+  ipc.setDownloadDir(userDir6);
+
+  const task6 = new ipc.AlbumTask("123456", "albumF", 2, "关ZIP", new Date(2023, 9, 10).getTime(), false);
+  ok("useZip 已置为 false", task6.useZip === false, task6.useZip);
+  await task6.run();
+  ok("关闭开关后未调用打包接口", state.zipDownloads === 0, `zip=${state.zipDownloads}`);
+  ok("关闭开关后走并发逐张", state.photoDownloads >= 2, `photo=${state.photoDownloads}`);
+  const dir6 = path.join(userDir6, "2023-10-10 关ZIP");
+  const files6 = fs.existsSync(dir6) ? fs.readdirSync(dir6) : [];
+  ok("关闭开关后文件正常落盘", files6.filter((f) => /\.jpe?g$/i.test(f)).length === 2, files6.join(","));
+
   console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
   fs.rmSync(tmpRoot, { recursive: true, force: true });
   process.exit(fail ? 1 : 0);

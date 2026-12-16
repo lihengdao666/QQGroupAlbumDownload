@@ -393,14 +393,14 @@ function downloadFactory(userDir) {
   };
 }
 
-async function createDownloadAlbum(event, qunId, arr) {
+async function createDownloadAlbum(event, qunId, arr, useZip) {
   await globalQueue?.pause();
   globalQueue = new queue();
   for (let index = 0; index < arr.length; index++) {
     const item = arr[index];
     const uploadTime = item.uploadTime ? Number(item.uploadTime) : null;
     globalQueue.addTask(
-      new AlbumTask(qunId, item.id, item.num, item.title, uploadTime)
+      new AlbumTask(qunId, item.id, item.num, item.title, uploadTime, useZip)
     );
   }
   return true;
@@ -611,11 +611,14 @@ class AlbumTask {
   albumDate = null;
   dirName = "";
   zipTried = false;
-  constructor(qunId, albumId, total, title, uploadTime) {
+  useZip = true;
+  constructor(qunId, albumId, total, title, uploadTime, useZip) {
     this.qunId = qunId;
     this.albumId = albumId;
     this.total = total;
     this.title = title;
+    // 用户可在界面关闭「尝试 ZIP 打包」；默认开启，兼容旧调用（第6参缺省视为开启）
+    this.useZip = useZip !== false;
     this.uploadDate = uploadTime ? new Date(uploadTime) : null;
     const resolved = resolveAlbumTime(title, this.uploadDate);
     this.albumDate = resolved.date;
@@ -742,7 +745,8 @@ class AlbumTask {
 
     // 优先走整册打包（zip 里多为原图，带 EXIF，且一次拿全）
     // 但大相册打包会让 QQ 服务器假死，超过阈值直接走并发逐张下载
-    if (!this.zipTried && this.total <= ZIP_MAX_PHOTOS) {
+    // 用户也可在界面关闭「尝试 ZIP 打包」，此时无论大小都走逐张
+    if (this.useZip && !this.zipTried && this.total <= ZIP_MAX_PHOTOS) {
       this.zipTried = true;
       let zipOk = false;
       try {

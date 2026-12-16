@@ -137,10 +137,25 @@ npx vue-cli-service build
 
 - `test-time-exif.js`：28 项全通过（12 种标题写法、目录名规则、EXIF 写入/跳过、zip 结构、
   非 JPEG 跳过、文件名取时间）。
-- `test-albumtask.js`：19 项全通过，覆盖
+- `test-albumtask.js`：27 项全通过，覆盖
   ① ZIP 成功路径（不触发逐张、txt 被过滤、文件名时间与相册时间分别写对）；
   ② ZIP 失败回退（确实逐张、计数正确、EXIF 也补上）；
   ③ 状态机（等待/完成/状态文案）；
   ④ 相册无上传时间时从照片列表推断出时间并落到对应目录；
-  ⑤ 大相册（600 张）跳过打包接口、直接并发逐张且文件正常落盘。
+  ⑤ 大相册（600 张）跳过打包接口、直接并发逐张且文件正常落盘；
+  ⑥ 关闭 ZIP 开关后小相册也强制并发逐张（上游反馈收尾新增）。
 - `SelectAlbum.vue` 通过 `@vue/compiler-sfc` 模板与脚本编译校验。
+
+## 七、上游反馈收尾（PR #14 合并前）
+
+针对维护者 lihengdao666 在 PR #14 的补充意见（2026-12-15）做了三点调整：
+
+1. **adm-zip 升级到 0.6.1**：`package.json` 依赖由 `^0.5.16` 改为 `^0.6.1`，
+   并同步 `package-lock.json`。旧版本有安全问题及内存崩溃问题。
+2. **「尝试 ZIP 打包下载」可选框**：选择相册页新增 `el-checkbox`，默认勾选。
+   勾选状态经 `SelectAlbum → App → DownloadPage → preload → createDownloadAlbum → AlbumTask` 传递；
+   `AlbumTask` 新增 `useZip` 字段（第 6 参，缺省视为 `true`，兼容旧调用与自测）。
+   `run()` 中打包分支条件增加 `this.useZip &&`：关闭后无论相册大小都走并发逐张下载。
+3. **README 增加贡献者署名**：新增「贡献者」段落致谢 ufxyufxy。
+
+自测新增第 6 组：关闭 ZIP 开关后小相册也强制并发逐张（4 项）。
