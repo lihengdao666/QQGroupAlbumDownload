@@ -159,3 +159,14 @@ npx vue-cli-service build
 3. **README 增加贡献者署名**：新增「贡献者」段落致谢 ufxyufxy。
 
 自测新增第 6 组：关闭 ZIP 开关后小相册也强制并发逐张（4 项）。
+
+## 八、发布前安全与稳定性修复（v0.1.7）
+
+1. **ZIP 下载地址安全校验**：只从接口返回的合法 JSON / JSONP 中读取 `downloadUrl`，
+   不再用正则从错误 HTML 或纯文本中提取 URL；下载地址必须是可信腾讯/QQ 域名的 HTTPS 地址。
+   ZIP 压缩包下载请求不再携带 QQ Cookie，校验失败时自动回退逐张下载。
+2. **照片列表错误不再被当作成功空页**：`getPatchAlbum` 仅在 `data.data.photolist`
+   明确为数组时返回成功；业务错误对象、字段缺失、HTML 错误页等返回 `error`，
+   让上层继续重试 3 次并正确暴露错误状态。
+3. 新增 `test-pr14-fixes.js`（18 项），覆盖错误 HTML、不可信域名、JSON/JSONP、
+   Cookie 隔离、空列表、错误对象、字段缺失、非数组响应及重试状态机。

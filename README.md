@@ -118,12 +118,15 @@ npm run pack
 - 大相册（超过 500 张）不会走整册打包，直接使用并发逐张下载，避免 QQ 服务器假死；
   单张下载超时与打包下载超时均做了限制，不会长时间无响应。
 - 打包接口有频率限制，相册很多时建议一次少选几个，或分批下载。
+- ZIP 下载地址只从 QQ 打包接口返回的合法 JSON/JSONP 中读取，并限制为可信腾讯/QQ HTTPS 域名；
+  下载压缩包时不携带 QQ Cookie，地址不可信或接口异常时会自动回退逐张下载。
 
 ## 自测
 
 ```bash
 node test-time-exif.js     # 时间解析、EXIF 写入、zip 结构
 node test-albumtask.js     # zip 优先 / 失败回退双路径（用假的接口数据）
+node test-pr14-fixes.js    # ZIP 地址/Cookie 安全校验、照片列表错误传播
 ```
 
 ## 技术栈

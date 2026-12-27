@@ -52,7 +52,7 @@ const fakeAxios = {
   async request(cfg) {
     if (String(cfg.url).includes("cgi_arch_photo_v2")) {
       if (!state.zipMode) return { status: 403, data: "<html>forbidden</html>" };
-      return { status: 200, data: { data: { downloadUrl: "https://x/fake-zip" } } };
+      return { status: 200, data: { data: { downloadUrl: "https://download.qq.com/fake-zip" } } };
     }
     return { status: 404, data: "" };
   },

@@ -26,6 +26,79 @@ const {
 // qzonetoken 打包接口要校验，缓存起来避免每次都去抓页面
 let qzoneTokenCache = { value: "", at: 0 };
 
+// 只允许从腾讯/QQ 域名下载整册压缩包，避免把接口返回的任意地址当成下载地址
+const ZIP_DOWNLOAD_HOST_SUFFIXES = [
+  ".qq.com",
+  ".qq.com.cn",
+  ".qpic.cn",
+  ".gtimg.cn",
+  ".tencent.com",
+  ".tencent.com.cn",
+  ".tencent-cloud.com",
+  ".myqcloud.com",
+  ".qcloudcdn.com",
+];
+
+/** 校验并规范化 ZIP 下载地址；非可信 HTTPS 地址一律返回空串 */
+function normalizeZipDownloadUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return "";
+  let candidate = rawUrl.trim();
+  if (!candidate) return "";
+  if (/^http:\/\//i.test(candidate)) {
+    candidate = `https://${candidate.slice(7)}`;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(candidate);
+  } catch (e) {
+    return "";
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    return "";
+  }
+  if (parsed.port && parsed.port !== "443") return "";
+
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  const trusted = ZIP_DOWNLOAD_HOST_SUFFIXES.some(
+    (suffix) => hostname === suffix.slice(1) || hostname.endsWith(suffix)
+  );
+  return trusted ? parsed.toString() : "";
+}
+
+/** 只解析合法 JSON / JSONP，不从错误 HTML 或纯文本中提取 URL */
+function parseZipApiPayload(data) {
+  if (data && typeof data === "object") return data;
+  if (typeof data !== "string") return null;
+
+  const text = data.trim();
+  if (!text || text.startsWith("<")) return null;
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    /* 继续尝试 JSONP */
+  }
+
+  const jsonp = text.match(/^[A-Za-z_$][\w$.]*\s*\(([\s\S]*)\)\s*;?$/);
+  if (!jsonp) return null;
+  try {
+    return JSON.parse(jsonp[1]);
+  } catch (e) {
+    return null;
+  }
+}
+
+/** 从结构化响应里取 downloadUrl，并校验目标域名 */
+function pickZipDownloadUrl(data) {
+  const payload = parseZipApiPayload(data);
+  if (!payload || typeof payload !== "object") return "";
+  const nested =
+    payload.data && typeof payload.data === "object"
+      ? payload.data.downloadUrl
+      : "";
+  return normalizeZipDownloadUrl(nested || payload.downloadUrl);
+}
+
 /** 从群相册页面 HTML 里取 g_qzonetoken */
 async function getQzoneToken(qunId) {
   const now = Date.now();
@@ -96,24 +169,6 @@ async function getAlbumZipUrl(qunId, albumId, albumName) {
     "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
   };
 
-  const pick = (data) => {
-    if (!data) return "";
-    let u = "";
-    if (typeof data === "string") {
-      // 少数情况直接返回 JSONP 或纯文本地址
-      try {
-        const parsed = JSON.parse(data);
-        u = (parsed.data && parsed.data.downloadUrl) || parsed.downloadUrl || "";
-      } catch (e) {
-        const m = data.match(/https?:\/\/[^"'\s\\]+/);
-        if (m) u = m[0];
-      }
-    } else {
-      u = (data.data && data.data.downloadUrl) || data.downloadUrl || "";
-    }
-    return u ? String(u).replace(/^http:/, "https:") : "";
-  };
-
   const variants = [
     { url: origin + "?" + q.toString(), method: "POST", body: b.toString(), contentType: true },
     { url: origin + "?" + q.toString(), method: "POST", body: b },
@@ -132,7 +187,8 @@ async function getAlbumZipUrl(qunId, albumId, albumName) {
       };
       if (v.body !== undefined) opt.data = v.body;
       const res = await axios.request({ url: v.url, ...opt });
-      const url = pick(res.data);
+      if (!res || res.status < 200 || res.status >= 300) continue;
+      const url = pickZipDownloadUrl(res.data);
       if (url) return url;
     } catch (e) {
       /* 换下一种形态 */
@@ -245,7 +301,15 @@ async function getPatchAlbum(qunId, albumId, start) {
       },
     });
 
-    let list = (data && data.data && data.data.photolist) || [];
+    // 只有接口明确返回数组才视为成功；字段缺失、错误对象、非 JSON 响应交给上层重试
+    const photolist = data && data.data && data.data.photolist;
+    if (!Array.isArray(photolist)) {
+      return {
+        status: "error",
+        msg: "照片列表返回格式异常",
+      };
+    }
+    let list = photolist;
     list = list
       .map((item) => {
         const picList = [];
@@ -641,7 +705,6 @@ class AlbumTask {
         timeout: 45000,
         maxContentLength: 1024 * 1024 * 1024,
         headers: {
-          Cookie: getCookies(),
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         },
