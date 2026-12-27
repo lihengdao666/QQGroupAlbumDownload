@@ -170,3 +170,11 @@ npx vue-cli-service build
    让上层继续重试 3 次并正确暴露错误状态。
 3. 新增 `test-pr14-fixes.js`（18 项），覆盖错误 HTML、不可信域名、JSON/JSONP、
    Cookie 隔离、空列表、错误对象、字段缺失、非数组响应及重试状态机。
+
+## 九、应用图标恢复（v0.1.8）
+
+1. 修复打包图标误用 Vue 默认 Logo 的问题：改用仓库根目录原始应用 Logo（云朵下载图标）
+   重新生成 `build/icon.png` 与 `build/icon.ico`。
+2. `build/icon.png` 为 512×512 RGBA PNG；`build/icon.ico` 包含
+   16/24/32/48/64/128/256 共 7 个 RGBA 尺寸，供 Windows 可执行文件嵌入。
+3. 不修改业务功能，仅恢复应用打包图标资源并更新版本号。
