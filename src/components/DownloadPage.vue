@@ -107,6 +107,10 @@ const props = defineProps({
     type: String,
     required: true,
   },
+  useZip: {
+    type: Boolean,
+    default: true,
+  },
 });
 const emit = defineEmits(["backPage", "onFinish"]);
 
@@ -116,7 +120,11 @@ const isPause = ref(false);
 const backPage = () => {
   deleteDownload();
 };
-window.QQ.createDownloadAlbum(props.qunId, deepToRaw(props.qqAlbumList));
+window.QQ.createDownloadAlbum(
+  props.qunId,
+  deepToRaw(props.qqAlbumList),
+  props.useZip
+);
 const startDownload = () => {
   window.QQ.startDownloadAlbum();
   isStart.value = true;

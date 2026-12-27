@@ -12,11 +12,21 @@
         <el-table-column align="center" type="selection" />
         <el-table-column align="center" prop="title" label="名称" />
         <el-table-column align="center" prop="num" label="数量" />
+        <el-table-column align="center" label="上传时间">
+          <template #default="scope">
+            {{ formatTime(scope.row.uploadTime) }}
+          </template>
+        </el-table-column>
       </el-table>
     </el-scrollbar>
   </div>
 
   <div>
+    <div style="padding: 4px 6% 8px; text-align: left">
+      <el-checkbox v-model="tryZip">
+        相册照片数 ≤ 500 时优先尝试 ZIP 打包下载（原图、带拍摄时间，更快）
+      </el-checkbox>
+    </div>
     <el-row>
       <el-col :span="12" style="padding: 0% 5%">
         <el-button @click="startDownload" style="width: 100%" type="primary"
@@ -46,6 +56,8 @@ const props = defineProps({
   },
 });
 const multipleTableRef = ref<TableInstance>();
+// 上游建议：小相册默认勾选尝试 ZIP 打包；用户可手动关闭
+const tryZip = ref(true);
 onMounted(() => {
   props.selectAlbumList.forEach((item) => {
       multipleTableRef.value?.toggleRowSelection(
@@ -56,6 +68,13 @@ onMounted(() => {
     })
 });
 const emit = defineEmits(["backPage", "setSelectAlbumList", "startDownload"]);
+const formatTime = (ts: number | null | undefined) => {
+  if (!ts) return "-";
+  const d = new Date(Number(ts));
+  if (isNaN(d.getTime())) return "-";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
 const backPage = () => {
   emit("backPage");
 };
@@ -67,6 +86,6 @@ const startDownload = () => {
     ElMessage.error("请选择下载相册!");
     return;
   }
-  emit("startDownload");
+  emit("startDownload", tryZip.value);
 };
 </script>

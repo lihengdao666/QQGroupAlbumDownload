@@ -41,6 +41,7 @@
       <DownloadPage
         :qqAlbumList="qqSelectAlbumList"
         :qunId="qqGroupNum"
+        :useZip="useZip"
         @back-page="backSelectAlbum"
       >
       </DownloadPage>
@@ -63,6 +64,7 @@ const stepActive = ref(0);
 const qqGroupNum = ref("");
 const qqAlbumList = ref<any[]>([]);
 const qqSelectAlbumList = ref<any[]>([]);
+const useZip = ref(true);
 const getQQAlbumList = (list: any) => {
   qqAlbumList.value = list;
   stepActive.value = 1;
@@ -72,7 +74,8 @@ const setSelectAlbumList = (list: any) => {
   qqSelectAlbumList.value = list;
 
 };
-const startDownload=()=>{
+const startDownload=(zip?:boolean)=>{
+  useZip.value = zip !== false;
   stepActive.value = 2;
 }
 const backSelectAlbum = () => {
